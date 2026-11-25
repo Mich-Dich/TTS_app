@@ -1,121 +1,113 @@
+# Voxdesk
 
-# Kokoro TTS GUI
+A local, free text-to-speech studio for the Linux desktop. Dark-mode Qt GUI,
+organised into **Projects** (many chats + output folders) and **Free tasks**.
+Everything runs on your machine – no accounts, no API keys, no cloud.
 
-A simple, cross-platform application for generating text-to-speech audio using Kokoro with an intuitive graphical interface.
+- Plain text and Markdown input, from one sentence to a whole book (tested with 400 KB / 70 000 words)
+- Large texts are split into chunks, synthesized in a background process, cached, and
+  stitched into one file or one file per chapter (`#`, `##` or `###` headings)
+- Cancel any time and **Resume** later: finished chunks are cached, nothing is redone
+- **Per-section tone, voice and speed** – via the *Sections & tone…* table or inline directives
+- WAV / FLAC / MP3 / Ogg Opus output, optional `.srt` subtitles
+- Per-project pronunciation dictionary
+- Engines: **Kokoro-82M** (default, CPU-friendly), **Piper** (very fast, Norwegian voices),
+  **Chatterbox** (expressive + voice cloning, GPU), and a *Test tones* engine for trying the app without a model
 
----
-
-## 1. Overview
-
-`Kokoro TTS GUI` simplifies text-to-speech generation by providing:
-- Project-based organization for your voice content
-- Real-time audio generation and playback
-- Customizable voice parameters (speed, voice type)
-- Simple interface built with **ImGui** and **GLFW**
-
-![Example Interface](.github/resources/example.png)
-
-## 2. Features
-
-- **Project Management**: Organize text content into sections and projects
-- **Voice Customization**: Choose from 50+ voices and adjust speech speed
-- **Audio Workflow**: Generate → Preview → Export workflow
-- **Cross-Platform Support**: Linux (Windows coming soon)
-- **One-Click Setup**: Automatic dependency installation
-
-## 3. Prerequisites
-
-* **Git** (with submodule support)
-* **C++20** compatible compiler
-* **Python 3+**
-
-## 4. Installation & Setup
-
-### Automated Setup (Recommended)
-Run the setup script to install dependencies and configure the environment:
-```bash
-python3 setup.py
-```
-
-
-The script will:
-1. Create Python virtual environment
-2. Install Kokoro dependencies
-3. Download voice models (800MB)
-4. Configure build system
-
-## 5. Building the Application
-
-### VSCode (Recommended)
-1. Open project in VSCode
-2. Build: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>
-3. Run: <kbd>F5</kbd> (will rebuild)
-
-During the first time running the application (which may take several minutes), you'll see this initialization screen while downloading the models and voices:
-
-<img src=".github/resources/initializing.png" alt="Initialization Screen" width="300">
-
-### Manual Build
-```bash
-cd TTS_app
-.vscode/build.sh
-make -j
-bin/Debug-linux-x86_64/TTS_app/TTS_app
-```
-
-## 6. Usage Guide
-
-### Interface Overview
-1. **Sidebar** (left): Application controls
-   - **Settings Panel**: Configure voice parameters
-   - **Project Panel**: Mange projects
-2. **Content Area** (center): Manage text sections
-
-![Settings Panel](.github/resources/settings.png)
-
-### Basic Workflow
-1. **Add Sections**: Click "Add Section" to create content groups
-2. **Enter Text**: Type/paste text into input fields
-3. **Generate Audio**: Click → next to text field
-4. **Preview**: Click 🔊 to hear generated audio
-5. **Export**: Audio files save to `audio/` directory
-
-### Key Controls
-| Button | Function |
-|--------|----------|
-| <img src="assets/images/generate.png" width="25"> | Generate audio from text |
-| <img src="assets/images/audio.png" width="25"> | Play generated audio |
-| <img src="assets/images/stop.png" width="25"> | Stop playback |
-| <img src="assets/images/settings.png" width="25"> | Voice configuration |
-| <img src="assets/images/library.png" width="25"> | Project management |
-
-## 7. Customization
-Modify these settings via the settings panel (gear icon):
-- **Voice Type**: 50+ options (e.g., `am_onyx`, `bf_emma`)
-- **Speed**: 0.5x-2.0x normal speech rate
-- **Audio Format**: WAV (16-bit PCM)
-
-## 8. Troubleshooting
-**Problem**: Audio playback fails  
-**Solution**: Install system audio packages:
+## Install
 
 ```bash
-sudo apt install alsa-utils mpg123     # Ubuntu/Debian
-sudo dnf install alsa-utils mpg123     # Fedora
+cd ~/workspace/tts
+./install.sh            # creates .venv, installs Voxdesk + Kokoro + Piper, adds a menu entry
 ```
 
-**Problem**: Python module errors  
-**Solution**: Re-run setup script:
+Or by hand:
+
 ```bash
-python3 setup.py 
+sudo apt install espeak-ng ffmpeg          # espeak-ng: Kokoro non-English voices; ffmpeg: MP3/Opus
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[kokoro,piper]"           # add ,chatterbox if you have an NVIDIA GPU
+voxdesk
 ```
 
-## 9. Contributing
-Contributions welcome! Please:
-1. Fork the repository
-2. Follow existing C++20 coding style
-3. Test on Linux systems
-4. Update documentation for new features
+On first use Kokoro downloads its model (~330 MB) from Hugging Face; after that it works offline.
+Piper voices are downloaded from inside the app (pick *Piper* as engine, then the **+** next to Voice).
 
-## 10. License
-[Apache License](LICENSE)
+No GPU? Everything works on CPU. Kokoro runs several times faster than real time on a modern laptop CPU.
+CPU-only PyTorch (smaller download): `pip install torch --index-url https://download.pytorch.org/whl/cpu` before the line above.
+
+## Using it
+
+| | |
+|---|---|
+| New project | **Project** button (bottom left) |
+| New chat / free task | **New chat** or `Ctrl+N` – goes into the selected project, else into Free tasks |
+| Generate | type/paste text or drop `.txt`/`.md` files on the chat, then `Ctrl+Enter` |
+| Per-section tone | **Sections & tone…** (`Ctrl+Shift+Enter`) |
+| Quick listen | **Preview** (`Ctrl+P`) speaks the first sentences with current settings |
+| Play / pause | `Ctrl+Space`, `Ctrl+←/→` skip 5 s |
+| Help | `F1` |
+
+The right panel holds the settings of the current project (engine, voice, tone, speed, pauses,
+output folder, format, splitting). They are saved in the project.
+
+### Tone for certain sections
+
+In the *Sections & tone…* table, double-click a cell to set voice, tone or speed, or tick *Skip*.
+Or write it into the text – invisible in rendered Markdown:
+
+```markdown
+<!-- tts: tone=calm -->
+## Chapter 3                         ← whole chapter calm (until the next ## or #)
+
+[[tts: voice=bm_george speed=0.9]]   ← from here to the next heading (works in plain text too)
+[[tts: pause=2s]]                    ← insert a pause
+[[tts: skip]]                        ← don't read this section
+[[tts: reset]]                       ← back to the panel settings
+[[tts: global tone=warm]]            ← whole document
+```
+
+Tones: `neutral calm warm serious excited dramatic urgent soft`. Kokoro and Piper express tone
+through pacing (speed + pauses). Chatterbox also changes the delivery (exaggeration / cfg).
+Kokoro can blend voices: type `af_heart,af_bella` in the voice box.
+
+## Where things are stored
+
+```
+~/Voxdesk/
+  Projects/<project>/project.toml        name, outputs, default settings
+  Projects/<project>/pronunciation.tsv   word<TAB>how to say it
+  Projects/<project>/chats/<chat>/chat.jsonl     append-only JSON Lines log
+  Projects/<project>/chats/<chat>/texts/*.md     large inputs (> 16 KB) as sidecar files
+  Projects/<project>/output/<folder>/*.wav       generated audio
+  Projects/<project>/.voxdesk/cache/             chunk cache (safe to delete)
+  Scratch/                                       free tasks, same layout
+~/.config/voxdesk/settings.json                  app settings
+```
+
+`chat.jsonl` holds one JSON object per line and is only appended to, so a crash loses at most
+the line being written and huge chats open quickly. *Compact chat file* (chat ⋯ menu) rewrites it.
+
+## Command line
+
+```bash
+voxdesk-cli book.md -o out/ --engine kokoro --voice bf_emma --split 2 --format mp3 --srt
+voxdesk-cli book.md --sections        # list detected sections and directives
+```
+
+## Development
+
+```bash
+pip install -e ".[dev]" && pytest
+VOXDESK_NO_AUDIO=1 voxdesk            # run without an audio device
+```
+
+Code map: `voxdesk/text` (Markdown/plain parsing, chunking, tone), `voxdesk/store` (projects,
+JSONL chats), `voxdesk/engines` (one file per engine, register in `engines/__init__.py`),
+`voxdesk/worker` (background synthesis process), `voxdesk/audio` (cache, assembly, export),
+`voxdesk/ui` (Qt widgets).
+
+## Licences
+
+Voxdesk itself: MIT. Engines: Kokoro Apache-2.0, Piper GPL-3.0 (voices vary), Chatterbox MIT.
+PySide6 is LGPL.

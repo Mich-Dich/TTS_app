@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxdesk TTS Proposal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a single dark "studio console" world. Document column on the left of a wide canvas,
+   the app mockup breaks out to full width. Single theme by choice (the app itself is dark). */
+:root{
+  --bg:#0e1014; --panel:#151920; --panel-2:#1b2029; --line:#262c37;
+  --text:#e4e7ec; --muted:#8b93a3; --accent:#e8a54b; --accent-dim:#e8a54b22; --info:#7fa8e8;
+  --ok:#6cc08b; --warn:#e3c35a; --bad:#e0716a;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"DejaVu Sans Mono",monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.6 var(--body)}
+a{color:var(--info)}
+.wrap{max-width:1180px;margin:0 auto;padding:40px 20px 80px;display:grid;gap:56px}
+header{display:grid;gap:10px;border-bottom:1px solid var(--line);padding-bottom:28px}
+.eyebrow{font:500 12px/1 var(--mono);color:var(--accent);letter-spacing:.08em;text-transform:uppercase}
+h1{font:600 44px/1.05 var(--display);margin:0;text-wrap:balance}
+h2{font:600 26px/1.15 var(--display);margin:0 0 14px;text-wrap:balance;display:flex;gap:12px;align-items:baseline}
+h2 .n{font:500 13px var(--mono);color:var(--accent)}
+h3{font:600 16px/1.3 var(--body);margin:0 0 6px}
+p{margin:0;max-width:68ch}
+.lede{color:var(--muted);font-size:17px;max-width:70ch}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.pill{font:500 12px var(--mono);padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:var(--panel)}
+.pill b{color:var(--text);font-weight:500}
+section{display:grid;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:grid;gap:6px;align-content:start}
+.card p{color:var(--muted);font-size:14px}
+code,.mono{font-family:var(--mono);font-size:13px}
+pre{margin:0;background:#0a0c0f;border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto;font:13px/1.55 var(--mono);color:#cfd5df}
+pre .c{color:#5f6878} pre .k{color:var(--accent)} pre .s{color:#9cc79b} pre .v{color:var(--info)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:860px){.two{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%;font-size:14px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 12px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em;background:var(--panel)}
+tr:last-child td{border-bottom:0}
+.tag{display:inline-block;font:500 11px var(--mono);padding:2px 7px;border-radius:4px;white-space:nowrap}
+.t-ok{background:#6cc08b22;color:var(--ok)} .t-warn{background:#e3c35a22;color:var(--warn)} .t-info{background:#7fa8e822;color:var(--info)} .t-acc{background:var(--accent-dim);color:var(--accent)}
+
+/* ---------- App mockup ---------- */
+.mock-frame{overflow-x:auto;border-radius:12px;border:1px solid #2c3340;box-shadow:0 30px 80px -30px #000}
+.app{min-width:1080px;height:660px;display:grid;grid-template-rows:34px 1fr 64px;background:#111318;font-size:13px}
+.titlebar{display:flex;align-items:center;gap:10px;padding:0 12px;background:#0b0d10;border-bottom:1px solid var(--line);color:var(--muted);font:12px var(--mono)}
+.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:#2a303b;display:block}
+.titlebar .sp{flex:1}
+.gpu{color:var(--ok)}
+.body{display:grid;grid-template-columns:250px 1fr 270px;min-height:0}
+.side{background:#13161c;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.side .search{margin:10px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;color:#5f6878;background:#0e1014}
+.tabs{display:flex;margin:0 10px 6px;background:#0e1014;border-radius:6px;padding:3px;gap:3px}
+.tabs span{flex:1;text-align:center;padding:5px 0;border-radius:4px;color:var(--muted)}
+.tabs span.on{background:var(--panel-2);color:var(--text)}
+.tree{padding:4px 6px;overflow:auto;flex:1}
+.sec{font:500 11px var(--mono);color:#5f6878;text-transform:uppercase;letter-spacing:.06em;padding:10px 8px 4px;display:flex;justify-content:space-between}
+.node{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:5px;color:#c4cad4;white-space:nowrap}
+.node.l2{padding-left:26px;color:var(--muted)}
+.node.l3{padding-left:44px;color:var(--muted);font-family:var(--mono);font-size:12px}
+.node.on{background:var(--accent-dim);color:var(--text);box-shadow:inset 2px 0 0 var(--accent)}
+.node .cnt{margin-left:auto;font:11px var(--mono);color:#5f6878}
+.ico{width:14px;height:14px;flex:none;opacity:.8}
+.newbtn{margin:10px;padding:8px;border-radius:6px;background:var(--accent);color:#1a1206;font-weight:600;text-align:center}
+
+.main{display:flex;flex-direction:column;min-height:0;background:#111318}
+.chathead{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.chathead .crumb{color:var(--muted)} .chathead b{font-weight:600}
+.chathead .sp{flex:1}
+.btn{padding:5px 10px;border:1px solid var(--line);border-radius:5px;color:#c4cad4;background:var(--panel)}
+.msgs{flex:1;overflow:auto;padding:16px;display:grid;gap:14px;align-content:start}
+.msg{display:grid;gap:6px}
+.who{font:11px var(--mono);color:#5f6878}
+.in{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:#d3d8e0}
+.in.file{display:flex;gap:10px;align-items:center}
+.in.file .meta{color:var(--muted);font:12px var(--mono)}
+.out{background:#16130d;border:1px solid #3a2f1d;border-radius:8px;padding:10px 12px;display:grid;gap:8px}
+.outrow{display:flex;align-items:center;gap:10px}
+.play{width:28px;height:28px;border-radius:50%;background:var(--accent);display:grid;place-items:center;flex:none}
+.wave{flex:1;height:28px;display:flex;align-items:center;gap:2px;min-width:0}
+.wave i{flex:1;background:#6b5532;border-radius:1px;display:block}
+.wave i.p{background:var(--accent)}
+.outmeta{display:flex;gap:12px;color:var(--muted);font:11px var(--mono);flex-wrap:wrap}
+.prog{height:4px;background:#2a2418;border-radius:2px;overflow:hidden}.prog i{display:block;height:100%;width:62%;background:var(--accent)}
+.composer{border-top:1px solid var(--line);padding:12px 16px;display:grid;gap:8px}
+.ta{border:1px solid #333b48;border-radius:8px;padding:10px 12px;min-height:64px;color:#5f6878;background:#0e1014}
+.crow{display:flex;gap:8px;align-items:center}
+.crow .sp{flex:1}
+.gen{padding:7px 16px;border-radius:6px;background:var(--accent);color:#1a1206;font-weight:600}
+.chip{padding:4px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font:11px var(--mono)}
+
+.insp{background:#13161c;border-left:1px solid var(--line);padding:12px 14px;display:grid;gap:14px;align-content:start;overflow:auto}
+.field{display:grid;gap:5px}
+.field label{font:11px var(--mono);color:#5f6878;text-transform:uppercase;letter-spacing:.05em}
+.sel{border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:#0e1014;display:flex;justify-content:space-between;color:#c4cad4}
+.slider{height:4px;background:#262c37;border-radius:2px;position:relative}
+.slider i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:2px}
+.slider b{position:absolute;top:-5px;width:14px;height:14px;border-radius:50%;background:#e4e7ec;margin-left:-7px}
+.sv{display:flex;justify-content:space-between;color:var(--muted);font:11px var(--mono)}
+.queue{display:grid;gap:6px}
+.qi{display:flex;gap:8px;align-items:center;font:12px var(--mono);color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%}
+
+.player{display:flex;align-items:center;gap:14px;padding:0 16px;background:#0b0d10;border-top:1px solid var(--line)}
+.player .t{font:12px var(--mono);color:var(--muted);white-space:nowrap}
+.player .wave{height:34px}
+.pbtn{width:34px;height:34px;border-radius:50%;background:var(--text);display:grid;place-items:center;flex:none}
+
+.tree-diagram{display:grid;gap:10px}
+.layer{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:start;border-top:1px solid var(--line);padding-top:12px}
+.layer .lname{font:500 12px var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.05em;padding-top:4px}
+.layer .items{display:flex;flex-wrap:wrap;gap:8px}
+.it{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:13px}
+.it small{display:block;color:var(--muted);font:11px var(--mono)}
+@media (max-width:640px){.layer{grid-template-columns:1fr}}
+
+.arch{display:grid;grid-template-columns:1fr 40px 1fr 40px 1fr;align-items:center;gap:0}
+.arch .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:6px}
+.arch .box ul{margin:0;padding-left:16px;color:var(--muted);font-size:13px}
+.arch .arr{text-align:center;color:var(--accent);font:12px var(--mono)}
+@media (max-width:860px){.arch{grid-template-columns:1fr}.arch .arr{transform:rotate(90deg);padding:6px}}
+
+.road{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.road .card ul{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:14px}
+.q ol{margin:0;padding-left:20px;display:grid;gap:8px;max-width:75ch}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Design proposal · v0.1 · for review before any code</div>
+  <h1>Voxdesk: a local, free text-to-speech studio for the Linux desktop</h1>
+  <p class="lede">A dark-mode desktop app that turns text into audio with open models running on your own machine. Work is organised into <b>Projects</b> (many chats, their own output folders) and <b>Free tasks</b> (quick one-off generations). Nothing paid, no cloud, no API keys.</p>
+  <div class="pills">
+    <span class="pill">GUI <b>Python + PySide6 (Qt 6)</b></span>
+    <span class="pill">Default engine <b>Kokoro-82M</b></span>
+    <span class="pill">Hardware <b>CPU or NVIDIA, auto-detected</b></span>
+    <span class="pill">Chat format <b>JSONL + sidecar text files</b></span>
+    <span class="pill">Name <b>placeholder</b></span>
+  </div>
+</header>
+
+<!-- 1 -->
+<section>
+  <h2><span class="n">01</span>Main window (dark mode)</h2>
+  <p>Three panes: navigation on the left, the active chat in the middle, generation settings on the right. A global player sits at the bottom so audio keeps playing while you switch chats.</p>
+  <div class="mock-frame" role="img" aria-label="Mockup of the Voxdesk main window">
+    <div class="app">
+      <div class="titlebar">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span>Voxdesk</span><span class="sp"></span>
+        <span class="gpu">● CUDA · RTX (8 GB) · Kokoro loaded</span>
+      </div>
+      <div class="body">
+        <!-- Sidebar -->
+        <aside class="side">
+          <div class="search">Search chats and text…  Ctrl+K</div>
+          <div class="tabs"><span class="on">Projects</span><span>Free tasks</span></div>
+          <div class="tree">
+            <div class="sec"><span>Projects</span><span>+</span></div>
+            <div class="node"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13z"/></svg>Audiobook – Nordlys<span class="cnt">4</span></div>
+            <div class="node l2">Ch. 01 Prologue</div>
+            <div class="node l2 on">Ch. 02 The harbour</div>
+            <div class="node l2">Ch. 03 Winter</div>
+            <div class="node l2">Pronunciation tests</div>
+            <div class="node l3">▸ output/final</div>
+            <div class="node l3">▸ output/drafts</div>
+            <div class="node"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13z"/></svg>Drone training narration<span class="cnt">7</span></div>
+            <div class="node"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13z"/></svg>Podcast intros<span class="cnt">2</span></div>
+            <div class="sec"><span>Recent free tasks</span></div>
+            <div class="node l2">Read this e-mail aloud</div>
+            <div class="node l2">Voice sample – bm_george</div>
+          </div>
+          <div class="newbtn">+ New chat</div>
+        </aside>
+
+        <!-- Chat -->
+        <main class="main">
+          <div class="chathead">
+            <span class="crumb">Audiobook – Nordlys /</span><b>Ch. 02 The harbour</b>
+            <span class="sp"></span>
+            <span class="btn">Export chapter</span><span class="btn">Open output folder</span>
+          </div>
+          <div class="msgs">
+            <div class="msg">
+              <div class="who">TEXT · 14:02</div>
+              <div class="in">The harbour was quiet that morning. Only the gulls argued over the nets, and the ferry's horn rolled across the water like a slow, low question.</div>
+            </div>
+            <div class="msg">
+              <div class="out">
+                <div class="outrow"><span class="play"><svg width="10" height="12" viewBox="0 0 10 12"><path d="M0 0l10 6-10 6z" fill="#1a1206"/></svg></span><div class="wave" data-n="90" data-p="34"></div></div>
+                <div class="outmeta"><span>af_heart · Kokoro</span><span>speed 0.95</span><span>00:11.4</span><span>output/drafts/ch02_0001.wav</span><span>⟳ regenerate</span><span>★ take 2 of 3</span></div>
+              </div>
+            </div>
+            <div class="msg">
+              <div class="who">FILE · 14:09</div>
+              <div class="in file"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M3.5 1.5h6l3 3v10h-9z"/></svg><span>chapter02_full.md</span><span class="meta">48 213 words · 286 KB · split into 612 chunks</span></div>
+            </div>
+            <div class="msg">
+              <div class="out">
+                <div class="outmeta"><span>Generating · chunk 379 / 612</span><span>ETA 3 min 40 s</span><span>4.1× real-time</span></div>
+                <div class="prog"><i></i></div>
+              </div>
+            </div>
+          </div>
+          <div class="composer">
+            <div class="ta">Type or paste text, drop a .txt / .md / .epub file…   (Ctrl+Enter to generate)</div>
+            <div class="crow">
+              <span class="chip">af_heart</span><span class="chip">en-US</span><span class="chip">→ output/drafts</span><span class="chip">WAV</span>
+              <span class="sp"></span><span class="btn">Preview first sentence</span><span class="gen">Generate</span>
+            </div>
+          </div>
+        </main>
+
+        <!-- Inspector -->
+        <aside class="insp">
+          <div class="field"><label>Engine</label><div class="sel"><span>Kokoro-82M</span><span>▾</span></div></div>
+          <div class="field"><label>Voice</label><div class="sel"><span>af_heart (US, female)</span><span>▾</span></div></div>
+          <div class="field"><label>Speed</label><div class="slider"><i style="width:45%"></i><b style="left:45%"></b></div><div class="sv"><span>0.5×</span><span>0.95×</span><span>2×</span></div></div>
+          <div class="field"><label>Pause between paragraphs</label><div class="slider"><i style="width:30%"></i><b style="left:30%"></b></div><div class="sv"><span>0 ms</span><span>600 ms</span><span>2 s</span></div></div>
+          <div class="field"><label>Output folder</label><div class="sel"><span>output/drafts</span><span>▾</span></div></div>
+          <div class="field"><label>Format</label><div class="sel"><span>WAV 24 kHz · + MP3 copy</span><span>▾</span></div></div>
+          <div class="field"><label>Queue</label>
+            <div class="queue">
+              <div class="qi"><span class="dot" style="background:var(--accent)"></span>ch02_full · running</div>
+              <div class="qi"><span class="dot" style="background:var(--muted)"></span>ch03_full · waiting</div>
+              <div class="qi"><span class="dot" style="background:var(--ok)"></span>intro_v2 · done</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+      <!-- Player -->
+      <div class="player">
+        <span class="pbtn"><svg width="10" height="12" viewBox="0 0 10 12"><rect width="3" height="12" fill="#0e1014"/><rect x="7" width="3" height="12" fill="#0e1014"/></svg></span>
+        <span class="t">ch02_0001.wav</span>
+        <div class="wave" data-n="160" data-p="58"></div>
+        <span class="t">00:06.6 / 00:11.4</span><span class="t">1.0×</span><span class="t">🔊</span>
+      </div>
+    </div>
+  </div>
+  <div class="grid3">
+    <div class="card"><h3>Projects</h3><p>A folder on disk. Holds many chats, a shared default voice/engine, a pronunciation dictionary and one or more named output folders (drafts, final, per-chapter…).</p></div>
+    <div class="card"><h3>Chats</h3><p>A timeline of text inputs and the audio takes generated from them. Each item can be regenerated, A/B compared, starred, or exported. Large files are split into chunks and stitched back together.</p></div>
+    <div class="card"><h3>Free tasks</h3><p>Paste, speak, done. Lives in a built-in “Scratch” area with its own output folder and auto-cleanup after N days. Any free task can be moved into a project with one click.</p></div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section>
+  <h2><span class="n">02</span>Feature overview</h2>
+  <div class="grid3">
+    <div class="card"><h3>Text input</h3><p>Typing, paste, drag-and-drop of .txt, .md, .epub, .pdf (text layer), .srt. Smart splitting by paragraph and sentence; chunk boundaries can be edited before generating.</p></div>
+    <div class="card"><h3>Long-form generation</h3><p>Background job queue with progress, ETA and pause/resume. Each chunk is cached by hash of (text, voice, settings), so a crash or an edit only regenerates what changed.</p></div>
+    <div class="card"><h3>Voices</h3><p>Voice browser with instant preview, favourites per project, voice blending (Kokoro supports mixing voices), and voice cloning from a reference clip with engines that support it.</p></div>
+    <div class="card"><h3>Pronunciation</h3><p>Per-project dictionary (word → phonetic spelling or IPA) and inline markup for pauses and emphasis, applied before text reaches the engine.</p></div>
+    <div class="card"><h3>Playback and review</h3><p>Waveform player, keyboard transport (Space, J/K/L), multiple takes per item with A/B switch, “mark for redo” flag.</p></div>
+    <div class="card"><h3>Export</h3><p>WAV, FLAC, MP3, OGG/Opus, M4B audiobook with chapters, plus SRT/VTT subtitles from chunk timings. Loudness normalisation to −16 LUFS optional.</p></div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2><span class="n">03</span>Local engines (all free)</h2>
+  <p>Engines are plugins behind one interface, so new models can be added without touching the GUI. Licences matter if anything is ever used commercially at work, so they are flagged.</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Engine</th><th>Role</th><th>Hardware</th><th>Strengths</th><th>Licence</th></tr></thead>
+    <tbody>
+      <tr><td><b>Kokoro-82M</b></td><td><span class="tag t-acc">default</span></td><td>CPU fine, GPU faster</td><td>Very natural for its size, fast, ~50 built-in voices, English plus several other languages, voice mixing</td><td><span class="tag t-ok">Apache-2.0</span></td></tr>
+      <tr><td><b>Piper</b></td><td>fast / low-end</td><td>CPU, even Raspberry Pi</td><td>Extremely fast, many languages including Norwegian Bokmål voices, tiny ONNX models</td><td><span class="tag t-ok">GPL-3.0 code</span> voices vary</td></tr>
+      <tr><td><b>Chatterbox</b></td><td>expressive + cloning</td><td>NVIDIA GPU recommended</td><td>Zero-shot voice cloning from a short clip, emotion/exaggeration control, multilingual variant</td><td><span class="tag t-ok">MIT</span></td></tr>
+      <tr><td><b>F5-TTS</b></td><td>optional</td><td>GPU</td><td>High-quality cloning</td><td><span class="tag t-warn">weights CC-BY-NC</span> personal use only</td></tr>
+      <tr><td><b>XTTS-v2</b></td><td>optional</td><td>GPU</td><td>Mature cloning, 17 languages</td><td><span class="tag t-warn">CPML, non-commercial</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="mono" style="color:var(--muted)">MVP ships Kokoro + Piper (both run on CPU). Chatterbox is the first GPU add-on. Models are downloaded on first use into ~/.local/share/voxdesk/models and never phoned home afterwards.</p>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2><span class="n">04</span>Tech tree</h2>
+  <div class="tree-diagram">
+    <div class="layer"><div class="lname">Runtime</div><div class="items">
+      <div class="it">Python 3.12<small>one language for GUI and models</small></div>
+      <div class="it">uv<small>env + lockfile, fast installs</small></div>
+      <div class="it">PyTorch (CPU / CUDA)<small>auto-detected at start</small></div>
+      <div class="it">onnxruntime<small>Piper, Kokoro-ONNX on CPU</small></div>
+    </div></div>
+    <div class="layer"><div class="lname">GUI</div><div class="items">
+      <div class="it">PySide6 / Qt 6<small>LGPL, native look on X11 + Wayland</small></div>
+      <div class="it">Custom QSS dark theme<small>generated from design tokens</small></div>
+      <div class="it">QtMultimedia<small>playback</small></div>
+      <div class="it">QPainter waveform widget<small>peaks cached per file</small></div>
+      <div class="it">Model/View (QAbstractItemModel)<small>project tree, virtualised chat list</small></div>
+    </div></div>
+    <div class="layer"><div class="lname">Core</div><div class="items">
+      <div class="it">Project service<small>open / create / index</small></div>
+      <div class="it">Chat store<small>append-only JSONL writer</small></div>
+      <div class="it">Text pipeline<small>import → normalise → dictionary → chunk</small></div>
+      <div class="it">Job queue<small>priorities, pause, resume, retry</small></div>
+      <div class="it">Chunk cache<small>content-hash keyed</small></div>
+    </div></div>
+    <div class="layer"><div class="lname">Engines</div><div class="items">
+      <div class="it">Engine plugin API<small>voices(), synth(chunk) → PCM</small></div>
+      <div class="it">Kokoro</div><div class="it">Piper</div><div class="it">Chatterbox</div><div class="it">… entry-points for more</div>
+    </div></div>
+    <div class="layer"><div class="lname">Audio / IO</div><div class="items">
+      <div class="it">numpy + soundfile<small>WAV/FLAC</small></div>
+      <div class="it">ffmpeg<small>MP3, Opus, M4B with chapters</small></div>
+      <div class="it">pyloudnorm<small>LUFS normalisation</small></div>
+      <div class="it">ebooklib, pypdf<small>.epub / .pdf import</small></div>
+    </div></div>
+    <div class="layer"><div class="lname">Quality</div><div class="items">
+      <div class="it">pytest + pytest-qt</div><div class="it">ruff + mypy</div><div class="it">Fake engine for tests<small>sine-wave output, no model</small></div>
+    </div></div>
+    <div class="layer"><div class="lname">Distribution</div><div class="items">
+      <div class="it">.desktop launcher + icon</div><div class="it">AppImage or Flatpak (later)</div><div class="it">XDG paths<small>config, data, cache</small></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section>
+  <h2><span class="n">05</span>Architecture</h2>
+  <p>Models run in a separate worker process. A heavy model loading, running out of VRAM or crashing never freezes or kills the window, and switching engines frees memory cleanly.</p>
+  <div class="arch">
+    <div class="box"><h3>GUI process</h3><ul><li>Qt windows, views, player</li><li>Project + chat stores (file IO)</li><li>Job queue UI</li></ul></div>
+    <div class="arr">jobs →<br>← progress</div>
+    <div class="box"><h3>Worker process</h3><ul><li>Loads one engine at a time</li><li>Synthesises chunks</li><li>Writes chunk cache</li></ul></div>
+    <div class="arr">PCM →</div>
+    <div class="box"><h3>Disk</h3><ul><li>chat.jsonl (append)</li><li>output/&lt;dir&gt;/*.wav</li><li>~/.cache/voxdesk/chunks</li></ul></div>
+  </div>
+  <p class="mono" style="color:var(--muted)">IPC: multiprocessing queues carrying small JSON messages; audio goes to disk, only paths cross the process boundary.</p>
+</section>
+
+<!-- 6 -->
+<section>
+  <h2><span class="n">06</span>Storage: projects and chats as plain files</h2>
+  <p>Everything is human-readable and survives without the app. Chats use <b>JSON Lines</b>: one event per line, only ever appended. That means a crash can at worst lose the last line, a 500 MB chat opens by streaming instead of parsing one giant document, and it diffs cleanly in git. Texts above 16 KB are stored as sidecar Markdown files and referenced by path and hash, so the chat log stays small even for whole books.</p>
+  <div class="two">
+<pre><span class="c"># ~/Voxdesk/Projects/audiobook-nordlys/</span>
+project.toml          <span class="c"># name, default engine/voice, outputs</span>
+pronunciation.tsv     <span class="c"># word ⇥ replacement</span>
+chats/
+  ch02-the-harbour/
+    chat.jsonl        <span class="c"># append-only event log</span>
+    texts/
+      0002-chapter02_full.md   <span class="c"># large input</span>
+    refs/
+      narrator.wav    <span class="c"># cloning reference</span>
+output/
+  drafts/ch02_0001.wav
+  final/ch02.m4b
+
+<span class="c"># ~/Voxdesk/Scratch/  (free tasks, same layout)</span></pre>
+<pre><span class="c">// chat.jsonl — one JSON object per line</span>
+{<span class="k">"v"</span>:1,<span class="k">"type"</span>:<span class="s">"meta"</span>,<span class="k">"id"</span>:<span class="s">"c_7f3a"</span>,<span class="k">"title"</span>:<span class="s">"Ch. 02 The harbour"</span>,<span class="k">"created"</span>:<span class="s">"2026-11-25T14:00:00+01:00"</span>}
+{<span class="k">"type"</span>:<span class="s">"text"</span>,<span class="k">"id"</span>:<span class="s">"m1"</span>,<span class="k">"text"</span>:<span class="s">"The harbour was quiet…"</span>}
+{<span class="k">"type"</span>:<span class="s">"audio"</span>,<span class="k">"id"</span>:<span class="s">"a1"</span>,<span class="k">"of"</span>:<span class="s">"m1"</span>,<span class="k">"engine"</span>:<span class="s">"kokoro"</span>,
+ <span class="k">"voice"</span>:<span class="s">"af_heart"</span>,<span class="k">"speed"</span>:<span class="v">0.95</span>,<span class="k">"file"</span>:<span class="s">"output/drafts/ch02_0001.wav"</span>,
+ <span class="k">"dur"</span>:<span class="v">11.4</span>,<span class="k">"sha"</span>:<span class="s">"9e1c…"</span>,<span class="k">"star"</span>:<span class="v">true</span>}
+{<span class="k">"type"</span>:<span class="s">"text"</span>,<span class="k">"id"</span>:<span class="s">"m2"</span>,<span class="k">"text_ref"</span>:<span class="s">"texts/0002-chapter02_full.md"</span>,
+ <span class="k">"bytes"</span>:<span class="v">292864</span>,<span class="k">"sha"</span>:<span class="s">"41b0…"</span>}
+{<span class="k">"type"</span>:<span class="s">"job"</span>,<span class="k">"of"</span>:<span class="s">"m2"</span>,<span class="k">"chunks"</span>:<span class="v">612</span>,<span class="k">"state"</span>:<span class="s">"running"</span>}
+{<span class="k">"type"</span>:<span class="s">"edit"</span>,<span class="k">"target"</span>:<span class="s">"a1"</span>,<span class="k">"set"</span>:{<span class="k">"star"</span>:<span class="v">false</span>}}</pre>
+  </div>
+  <p>Edits and deletes are new lines that refer to earlier ones; the app folds them when loading. A “Compact chat” command rewrites the file when it gets long. An optional SQLite full-text index in the cache folder powers Ctrl+K search and can always be rebuilt from the files.</p>
+</section>
+
+<!-- 7 -->
+<section>
+  <h2><span class="n">07</span>Roadmap</h2>
+  <div class="road">
+    <div class="card"><h3><span class="tag t-acc">M1</span> Skeleton</h3><ul><li>Window, dark theme, sidebar</li><li>Projects + Scratch on disk</li><li>JSONL chat store</li><li>Kokoro, single text → WAV, player</li></ul></div>
+    <div class="card"><h3><span class="tag t-acc">M2</span> Long-form</h3><ul><li>Worker process + job queue</li><li>Chunking, cache, progress, resume</li><li>File import (.txt/.md/.epub)</li><li>Multiple output folders</li></ul></div>
+    <div class="card"><h3><span class="tag t-info">M3</span> Craft</h3><ul><li>Piper engine, voice browser</li><li>Pronunciation dictionary</li><li>Takes, A/B, regenerate</li><li>MP3/Opus/M4B export, SRT</li></ul></div>
+    <div class="card"><h3><span class="tag t-info">M4</span> GPU extras</h3><ul><li>Chatterbox + voice cloning</li><li>Search index</li><li>AppImage / Flatpak</li></ul></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="q">
+  <h2><span class="n">08</span>Open questions for you</h2>
+  <ol>
+    <li>Which languages do you need most? English only, or also Norwegian or German? This decides how early Piper and multilingual Chatterbox come in.</li>
+    <li>Do you want voice cloning (from your own reference recordings) in the first version, or is it a later extra?</li>
+    <li>Where should projects live by default: <code>~/Voxdesk</code>, or inside <code>~/workspace/tts</code>?</li>
+    <li>Is a chat for you mostly “many short clips” or “one long document per chat”? The layout above supports both, but the default view would differ.</li>
+    <li>Any name preference? “Voxdesk” is a placeholder.</li>
+  </ol>
+</section>
+
+</div>
+<script>
+document.querySelectorAll('.wave').forEach(function(w){
+  var n=+w.dataset.n, p=+w.dataset.p, seed=n*7+3, html='';
+  for(var i=0;i<n;i++){
+    seed=(seed*9301+49297)%233280;
+    var r=seed/233280, env=Math.sin(Math.PI*i/n)*0.6+0.4;
+    var h=Math.max(12,Math.round((0.25+0.75*r)*env*100));
+    html+='<i class="'+(i<n*p/100?'p':'')+'" style="height:'+h+'%"></i>';
+  }
+  w.innerHTML=html;
+});
+</script>
+</body>
+</html>

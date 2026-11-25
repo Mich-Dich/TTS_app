@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Voxdesk
+GenericName=Text to Speech
+Comment=Local, free text-to-speech studio
+Exec=@EXEC@
+Icon=voxdesk
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=tts;speech;voice;audiobook;
+StartupWMClass=voxdesk
