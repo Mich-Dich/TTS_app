@@ -28,7 +28,10 @@ class _PeakJob(QRunnable):
             peaks = compute_peaks(self.path, self.n)
         except Exception:
             peaks = np.zeros(self.n, np.float32)
-        self.sig.done.emit(self.path, peaks)
+        try:
+            self.sig.done.emit(self.path, peaks)
+        except RuntimeError:
+            pass   # widget closed while the peaks were computed
 
 
 class Waveform(QWidget):

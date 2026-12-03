@@ -128,3 +128,23 @@ def test_large_text_is_fast():
     chunks = build_chunks(parse_markdown(doc), dict(BASE, max_chars=320))
     assert len(chunks) > 8000
     assert time.time() - t < 10
+
+
+def test_code_is_speakable():
+    from voxdesk.text.code import speakable_code
+    assert speakable_code("Use std::option<test> here.") == "Use std option of test here."
+    assert speakable_code("a HashMap<String, Vec<u8>> map") == "a HashMap of String, Vec of u8 map"
+    assert speakable_code("call ::global and Foo::~Foo()") == "call global and Foo ~Foo"
+    assert speakable_code("node->next is null") == "node next is null"
+    # prose stays untouched
+    for s in ("Meet at 10:30. Note: a < b and c > d.", "if a<b and c>d then", "x -> y"):
+        assert speakable_code(s) == s
+
+
+def test_code_in_markdown_and_plain_chunks():
+    md = "Return a `std::option<test>` or std::vector<int> from <b>here</b>."
+    joined = " ".join(c.text for c in build_chunks(parse_markdown(md), BASE))
+    assert joined == "Return a std option of test or std vector of int from here."
+    plain = " ".join(c.text for c in build_chunks(parse_plain("Use std::option<test> now."), BASE))
+    assert plain == "Use std option of test now."
+    assert "::" not in joined and ":" not in plain

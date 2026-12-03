@@ -4,10 +4,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSlider, QToolButton, QWidget
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QHBoxLayout, QLabel, QLineEdit,
+                               QPlainTextEdit, QSlider, QTextEdit, QToolButton, QWidget)
 
 from .icons import icon
 from .waveform import Waveform
@@ -19,6 +20,45 @@ def fmt_time(ms: int) -> str:
     m, s = divmod(rem, 60)
     tenth = (max(0, ms) % 1000) // 100
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}.{tenth}"
+
+
+def _is_text_input(w) -> bool:
+    """True if Space typed into this widget should insert a space."""
+    for x in (w, w.parentWidget() if w is not None else None):   # parent: spin box / combo editors
+        if isinstance(x, (QLineEdit, QAbstractSpinBox)):
+            return True
+        if isinstance(x, (QPlainTextEdit, QTextEdit)):
+            return not x.isReadOnly()
+        if isinstance(x, QComboBox) and x.isEditable():
+            return True
+    return False
+
+
+class _SpaceToggle(QObject):
+    """App-wide filter: plain Space = play/pause in the main window, unless you are typing.
+
+    Without this, Space "clicked" whatever button had focus (often the play button of
+    some other card), so it sometimes toggled, sometimes restarted, sometimes did nothing.
+    """
+
+    def __init__(self, window, toggle):
+        super().__init__(window)
+        self.window, self.toggle = window, toggle
+
+    def eventFilter(self, obj, e):
+        if e.type() not in (QEvent.KeyPress, QEvent.KeyRelease):
+            return False
+        if e.key() != Qt.Key_Space or e.modifiers() not in (Qt.NoModifier, Qt.KeypadModifier):
+            return False
+        if QApplication.activeWindow() is not self.window or QApplication.activePopupWidget():
+            return False
+        if _is_text_input(QApplication.focusWidget()):
+            return False
+        if obj is not QApplication.focusWidget() and obj is not self.window:
+            return False       # each key event is delivered along a chain; act once
+        if e.type() == QEvent.KeyPress and not e.isAutoRepeat():
+            self.toggle()
+        return True            # swallow press *and* release so no focused button gets clicked
 
 
 class PlayerBar(QWidget):
@@ -42,7 +82,7 @@ class PlayerBar(QWidget):
         lay.setContentsMargins(14, 8, 14, 8)
         lay.setSpacing(10)
         self.prev_btn = QToolButton(icon=icon("prev"), toolTip="Previous file")
-        self.play_btn = QToolButton(icon=icon("play", "#0e1014"), toolTip="Play / pause (Space)")
+        self.play_btn = QToolButton(icon=icon("play", "#0e1014"), toolTip="Play / pause (Space or Ctrl+Space)")
         self.play_btn.setFixedSize(34, 34)
         self.play_btn.setStyleSheet("QToolButton{background:#e4e7ec;border-radius:17px;}"
                                     "QToolButton:hover{background:#ffffff;}")
@@ -66,6 +106,8 @@ class PlayerBar(QWidget):
         self.vol.setFixedWidth(80)
         for w in (self.prev_btn, self.play_btn, self.next_btn, self.name):
             lay.addWidget(w)
+        for b in (self.prev_btn, self.play_btn, self.next_btn):
+            b.setFocusPolicy(Qt.NoFocus)
         lay.addWidget(self.wave, 1)
         for w in (self.time, self.rate, QLabel(pixmap=icon("volume").pixmap(16, 16)), self.vol):
             lay.addWidget(w)
@@ -86,6 +128,8 @@ class PlayerBar(QWidget):
         for key, fn in (("Ctrl+Space", self.toggle), ("Ctrl+Left", lambda: self.skip(-5000)),
                         ("Ctrl+Right", lambda: self.skip(5000))):
             QShortcut(QKeySequence(key), window, activated=fn)
+        self._space = _SpaceToggle(window, self.toggle)
+        QApplication.instance().installEventFilter(self._space)
 
     # ------------------------------------------------------------------ API
     def play_files(self, paths: list[str], start: int = 0) -> None:

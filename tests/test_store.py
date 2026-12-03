@@ -43,3 +43,42 @@ def test_compact(tmp_path):
     lines = log.path.read_text().splitlines()
     assert len(lines) == 2
     assert ChatLog(log.dir).load().items[t["id"]]["star"] is True
+
+
+def test_edit_text_inline_and_sidecar(tmp_path):
+    from voxdesk.store.chatlog import INLINE_LIMIT, ChatLog
+    log = ChatLog.create(tmp_path / "c", "Chat")
+    t = log.add_text("Hello wrld", "plain")
+    log.update_text(t["id"], "Hello world", "markdown")
+    big = "word " * (INLINE_LIMIT // 4)
+    log.update_text(t["id"], big)
+    again = ChatLog(tmp_path / "c").load().items[t["id"]]
+    assert "text" not in again and again["text_ref"].startswith("texts/")
+    assert again["format"] == "markdown" and again["words"] == len(big.split())
+    assert log.read_text(again) == big
+    log.update_text(t["id"], "short again")
+    again = ChatLog(tmp_path / "c").load().items[t["id"]]
+    assert again["text"] == "short again" and "text_ref" not in again and "edited" in again
+
+
+def test_voice_clip_prepare_and_save(tmp_path):
+    import numpy as np
+    import soundfile as sf
+    from voxdesk.audio import voiceclip
+    sr = 44100
+    t = np.arange(int(sr * 12)) / sr
+    speech = 0.3 * np.sin(2 * np.pi * 180 * t) * (np.sin(2 * np.pi * 3 * t) > 0)
+    stereo = np.stack([np.r_[np.zeros(sr * 2), speech, np.zeros(sr)]] * 2, axis=1)
+    src = tmp_path / "me.flac"
+    sf.write(src, stereo, sr)
+    a, out_sr, warns = voiceclip.prepare(src)
+    assert out_sr == voiceclip.TARGET_SR and 11 < a.size / out_sr < 12.5   # silence trimmed
+    assert warns == [] and abs(float(np.max(np.abs(a))) - 0.7) < 0.01
+    p1 = voiceclip.save_clip(a, out_sr, tmp_path / "refs", "Dominik")
+    p2 = voiceclip.save_clip(a, out_sr, tmp_path / "refs", "Dominik")
+    assert p1.name == "dominik.wav" and p2.name == "dominik-2.wav"
+    from voxdesk.engines.chatterbox_engine import ChatterboxEngine
+    ids = [v.id for v in ChatterboxEngine.list_voices({"chatterbox_ref_dir": str(tmp_path / "refs")})]
+    assert "dominik.wav" in ids
+    short, _, w = voiceclip.prepare((speech[: sr * 2].astype("float32"), sr))
+    assert w and "too short" in w[0]

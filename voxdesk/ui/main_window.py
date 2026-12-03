@@ -17,10 +17,12 @@ from ..text.chunker import build_chunks
 from ..text.parse import detect_format
 from .chat_view import ChatView
 from .dialogs import PiperVoicesDialog, SettingsDialog, TextViewer
+from .icons import icon
 from .inspector import Inspector
 from .player import PlayerBar
 from .sections_dialog import SectionsDialog
 from .sidebar import Sidebar
+from .voice_dialog import VoiceCloneDialog
 from .worker_client import WorkerClient
 
 HELP = """<h3>Writing text for Voxdesk</h3>
@@ -48,9 +50,18 @@ section in a table.</p>
 <h4>Plain text chapters</h4>
 <p>Lines like “Chapter 4”, “Kapittel 2”, “Prologue” or Roman numerals on their own line start a
 new section (can be switched off).</p>
+<h4>Code in the text</h4>
+<p>Code-like words are read smoothly: <code>std::option&lt;test&gt;</code> is spoken as
+“std option of test”, <code>ptr-&gt;next</code> as “ptr next”.</p>
+<h4>Your own voice</h4>
+<p><b>File ▸ Add my voice…</b> (or the microphone button next to Voice when Chatterbox is selected):
+upload a recording or record 10–20 s of clear speech. It becomes a Chatterbox voice.</p>
+<h4>Editing</h4>
+<p>Click <b>Edit</b> on a text in the chat (or double-click it) to change it; Ctrl+S saves,
+Ctrl+Enter saves and generates a new take.</p>
 <h4>Shortcuts</h4>
 <p>Ctrl+Enter generate · Ctrl+Shift+Enter sections &amp; tone · Ctrl+P preview · Ctrl+N new chat ·
-Ctrl+K filter chats · Ctrl+Space play/pause · Ctrl+←/→ skip 5 s</p>
+Ctrl+K filter chats · Space (when not typing) or Ctrl+Space play/pause · Ctrl+←/→ skip 5 s</p>
 """
 
 
@@ -102,6 +113,7 @@ class MainWindow(QMainWindow):
         self.inspector.changed.connect(self.chat.composer.set_chips)
         self.inspector.cancel_job.connect(self.cancel_job)
         self.inspector.piper_voices_requested.connect(self._piper_voices)
+        self.inspector.clone_voice_requested.connect(self.add_my_voice)
         self.player.playing_changed.connect(self.chat.set_playing)
         self.player.install_shortcuts(self)
         w = self.worker
@@ -128,6 +140,7 @@ class MainWindow(QMainWindow):
         f.addAction(a)
         f.addAction("Attach text file…", lambda: self.chat.composer.pick_files() if self.log else None)
         f.addSeparator()
+        f.addAction(icon("mic"), "Add my voice…", self.add_my_voice)
         f.addAction("Settings…", self._settings_dialog, QKeySequence("Ctrl+,"))
         f.addAction("Unload model (free memory)", self.worker.unload)
         f.addSeparator()
@@ -202,9 +215,31 @@ class MainWindow(QMainWindow):
             if not self.player.is_playing():
                 self.player.toggle()
 
-    def view_text(self, log: ChatLog, item: dict) -> None:
+    def view_text(self, log: ChatLog, item: dict, edit: bool = False) -> None:
+        """Show a chat text (rendered Markdown) with an Edit tab; save edits back into the chat."""
         name = Path(item.get("source", "")).name or "Text"
-        TextViewer(name, log.read_text(item), self).exec()
+        old = log.read_text(item)
+        dlg = TextViewer(name, old, self, fmt=item.get("format", "plain"), edit=edit)
+        if not dlg.exec():
+            return
+        if dlg.saved:
+            extra = {}
+            if item.get("overrides"):
+                # per-section settings are stored by section index: keep them only if the
+                # section structure (titles) is unchanged, otherwise they'd hit the wrong sections
+                gen = self.current_settings()
+                before = [s.title for s in sections_for(old, item.get("format", "plain"), gen)]
+                after = [s.title for s in sections_for(dlg.text, dlg.fmt, gen)]
+                if before != after:
+                    extra["overrides"] = {}
+                    self.status("Sections changed – per-section tone settings were reset.", 8000)
+            item = log.update_text(item["id"], dlg.text, dlg.fmt, **extra)
+            if log is self.log:
+                self.chat.rebuild(keep_scroll=True)
+            if not dlg.generate:
+                self.status("Text saved. Use “Generate again” for a new take.")
+        if dlg.generate:
+            self.generate_text(item, ask_sections=False)
 
     def _composer_inputs(self) -> list[tuple[str, str, str | None]]:
         """[(text, fmt, source)] from attachments and the edit box."""
@@ -401,6 +436,21 @@ class MainWindow(QMainWindow):
     # ================================================================== misc
     def _error(self, title: str, msg: str):
         QMessageBox.warning(self, title, msg)
+
+    def add_my_voice(self):
+        """Upload/record a clip of the user's voice; select it with Chatterbox."""
+        dlg = VoiceCloneDialog(self.settings, self)
+        if not dlg.exec() or not dlg.voice_id:
+            return
+        name = Path(dlg.voice_id).stem
+        if self.inspector.use_engine("chatterbox"):
+            self.inspector.refresh_voices(select=dlg.voice_id)
+            self.status(f"Voice “{name}” added and selected (Chatterbox). Generate to hear it.", 10000)
+        else:
+            hint = ENGINES["chatterbox"].is_available()[1]
+            QMessageBox.information(self, "Voice saved",
+                                    f"“{name}” was saved. To speak with it, install the Chatterbox engine:\n\n"
+                                    f"  {hint}\n\nthen restart Voxdesk and pick Chatterbox → {name}.")
 
     def _piper_voices(self):
         PiperVoicesDialog(self.settings["piper_voice_dir"], self).exec()

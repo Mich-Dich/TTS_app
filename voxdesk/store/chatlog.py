@@ -12,7 +12,7 @@ text    an input text. Inline `text` (small) or `text_ref` (sidecar file).
 job     a generation request for a text (settings snapshot + section overrides)
 jobstate  progress/state update for a job (running/done/cancelled/error)
 audio   generated output: list of files, linked to a text and a job
-edit    {"target": id, "set": {...}} shallow update of an earlier item
+edit    {"target": id, "set": {...}} shallow update of an earlier item (null removes a key)
 delete  {"target": id}
 title   rename the chat
 
@@ -124,7 +124,11 @@ class ChatLog:
         elif t == "edit":
             item = self.items.get(ev.get("target"))
             if item is not None:
-                item.update(ev.get("set", {}))
+                for k, v in ev.get("set", {}).items():
+                    if v is None:
+                        item.pop(k, None)     # None = remove the key (e.g. text -> text_ref)
+                    else:
+                        item[k] = v
         elif t == "delete":
             self.items.pop(ev.get("target"), None)
         elif t == "jobstate":
@@ -162,21 +166,44 @@ class ChatLog:
               "chars": len(text), "words": len(text.split())}
         if source:
             ev["source"] = source
-        data = text.encode("utf-8")
-        if len(data) > INLINE_LIMIT:
-            texts = self.dir / "texts"
-            texts.mkdir(parents=True, exist_ok=True)
-            n = len(list(texts.iterdir())) + 1
-            stem = slugify(Path(source).stem if source else "text", 40)
-            ext = ".md" if fmt == "markdown" else ".txt"
-            rel = f"texts/{n:04d}-{stem}{ext}"
-            tmp = self.dir / (rel + ".tmp")
-            tmp.write_bytes(data)
-            tmp.replace(self.dir / rel)
-            ev.update(text_ref=rel, bytes=len(data), sha=hashlib.sha1(data).hexdigest())
-        else:
-            ev["text"] = text
+        ev.update(self._text_fields(text, fmt, source))
         return self._append(ev)
+
+    def _text_fields(self, text: str, fmt: str, source: str | None) -> dict:
+        """Inline `text` for small inputs, else a new sidecar file (never overwrites one)."""
+        data = text.encode("utf-8")
+        if len(data) <= INLINE_LIMIT:
+            return {"text": text}
+        texts = self.dir / "texts"
+        texts.mkdir(parents=True, exist_ok=True)
+        n = len(list(texts.iterdir())) + 1
+        stem = slugify(Path(source).stem if source else "text", 40)
+        ext = ".md" if fmt == "markdown" else ".txt"
+        rel = f"texts/{n:04d}-{stem}{ext}"
+        while (self.dir / rel).exists():
+            n += 1
+            rel = f"texts/{n:04d}-{stem}{ext}"
+        tmp = self.dir / (rel + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(self.dir / rel)
+        return {"text_ref": rel, "bytes": len(data), "sha": hashlib.sha1(data).hexdigest()}
+
+    def update_text(self, item_id: str, text: str, fmt: str | None = None, **extra) -> dict:
+        """Replace the content of a text item (edit in the chat history).
+
+        Logged as an `edit` event; a large text gets a new sidecar file so earlier
+        versions stay on disk and the log stays append-only.
+        """
+        item = self.items[item_id]
+        fmt = fmt or item.get("format", "plain")
+        fields = {"format": fmt, "chars": len(text), "words": len(text.split()),
+                  "edited": now_iso(), **self._text_fields(text, fmt, item.get("source")), **extra}
+        if "text" in fields:   # switched (or stayed) inline: drop sidecar keys
+            fields.update(text_ref=None, bytes=None, sha=None)
+        else:
+            fields["text"] = None
+        self.edit(item_id, **fields)
+        return self.items[item_id]
 
     def read_text(self, item: dict) -> str:
         if "text" in item:

@@ -74,8 +74,9 @@ fi
 extras="dev"
 [ "$KOKORO" = 1 ] && extras="$extras,kokoro"
 [ "$PIPER" = 1 ] && extras="$extras,piper"
-[ "$CHATTERBOX" = 1 ] && extras="$extras,chatterbox"
 pipi -e ".[${extras}]"
+# Chatterbox pins old torch/numpy; install it separately without those pins
+[ "$CHATTERBOX" = 1 ] && "$HERE/install_chatterbox.sh"
 
 # ---- menu entry + icon
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"

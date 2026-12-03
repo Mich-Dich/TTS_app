@@ -1,6 +1,6 @@
 """Chatterbox (Resemble AI, MIT). https://github.com/resemble-ai/chatterbox
 
-Install: pip install chatterbox-tts   (NVIDIA GPU strongly recommended; CPU works but is slow)
+Install: bash install_chatterbox.sh   (NVIDIA GPU strongly recommended; CPU works but is slow)
 Voices: "default" or any reference clip (.wav/.flac/.mp3, 5-20 s of clean speech) placed in the
 voice reference folder (Settings). Tone presets drive exaggeration and cfg_weight, so this is
 the engine where "calm" vs "dramatic" changes the delivery itself, not only the pacing.
@@ -29,7 +29,7 @@ class ChatterboxEngine(Engine):
     def is_available(cls):
         if cls._has("chatterbox"):
             return True, ""
-        return False, "pip install chatterbox-tts"
+        return False, "bash install_chatterbox.sh   (in the Voxdesk folder)"
 
     @classmethod
     def ref_dir(cls, settings) -> Path:

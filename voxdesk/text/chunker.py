@@ -10,6 +10,7 @@ import hashlib
 import re
 from dataclasses import asdict, dataclass
 
+from .code import speakable_code
 from .parse import Section
 from .tone import get_tone
 
@@ -151,7 +152,7 @@ def build_chunks(sections: list[Section], base: dict, overrides: dict | None = N
                 if chunks:
                     chunks[-1].pause_after_ms += block.pause_ms
                 continue
-            text = apply_pronunciation(block.text, pronunciation or [])
+            text = speakable_code(apply_pronunciation(block.text, pronunciation or []))
             pieces = pack(text, max_chars)
             for j, piece in enumerate(pieces):
                 last = j == len(pieces) - 1

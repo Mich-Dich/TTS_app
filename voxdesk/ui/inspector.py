@@ -58,6 +58,7 @@ class Inspector(QWidget):
     changed = Signal(dict)
     cancel_job = Signal(str)
     piper_voices_requested = Signal()
+    clone_voice_requested = Signal()
 
     def __init__(self, app_settings: dict, parent=None):
         super().__init__(parent)
@@ -185,7 +186,9 @@ class Inspector(QWidget):
             s.valueChanged.connect(self._emit)
         for cb in (self.subtitles, self.read_code, self.read_tables, self.chapters):
             cb.toggled.connect(self._emit)
-        self.voice_more.clicked.connect(self.piper_voices_requested)
+        self.voice_more.clicked.connect(lambda: self.clone_voice_requested.emit()
+                                        if self.engine.currentData() == "chatterbox"
+                                        else self.piper_voices_requested.emit())
         self.cancel_btn.clicked.connect(self._cancel_selected)
         self.setEnabled(False)
 
@@ -231,12 +234,23 @@ class Inspector(QWidget):
             self._select(self.output, cur)
             self._loading = False
 
-    def refresh_voices(self) -> None:
-        cur = self.voice.currentText()
+    def refresh_voices(self, select: str | None = None) -> None:
+        cur = self._voice_id()
         self._loading = True
         self._fill_voices()
-        self._set_voice(cur)
+        self._set_voice(select or cur)
         self._loading = False
+        self._update_note()
+        if select:
+            self._emit()
+
+    def use_engine(self, engine_id: str) -> bool:
+        """Switch the engine combo (if that engine is installed)."""
+        if not self._engine_ok(engine_id):
+            return False
+        if self.engine.currentData() != engine_id:
+            self._select(self.engine, engine_id)
+        return True
 
     def values(self) -> dict:
         g = dict(DEFAULT_GEN, **(self.project.defaults if self.project else {}))
@@ -303,8 +317,11 @@ class Inspector(QWidget):
         self.voice.clear()
         for v in self.voices():
             self.voice.addItem(v.label(), v.id)
-        is_piper = self.engine.currentData() == "piper"
-        self.voice_more.setVisible(is_piper)
+        eid = self.engine.currentData()
+        self.voice_more.setVisible(eid in ("piper", "chatterbox"))
+        self.voice_more.setIcon(icon("mic" if eid == "chatterbox" else "plus"))
+        self.voice_more.setToolTip("Add my voice (upload or record a clip)…" if eid == "chatterbox"
+                                   else "Get Piper voices…")
 
     def _voice_id(self) -> str:
         text = self.voice.currentText().strip()

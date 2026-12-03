@@ -11,6 +11,8 @@ Everything runs on your machine – no accounts, no API keys, no cloud.
 - **Per-section tone, voice and speed** – via the *Sections & tone…* table or inline directives
 - WAV / FLAC / MP3 / Ogg Opus output, optional `.srt` subtitles
 - Per-project pronunciation dictionary
+- Code is read smoothly: `std::option<test>` → “std option of test”
+- **Your own voice**: upload or record a short clip and Chatterbox speaks in that voice
 - Engines: **Kokoro-82M** (default, CPU-friendly), **Piper** (very fast, Norwegian voices),
   **Chatterbox** (expressive + voice cloning, GPU), and a *Test tones* engine for trying the app without a model
 
@@ -26,7 +28,8 @@ Or by hand:
 ```bash
 sudo apt install espeak-ng ffmpeg          # espeak-ng: Kokoro non-English voices; ffmpeg: MP3/Opus
 python3 -m venv .venv && . .venv/bin/activate
-pip install -e ".[kokoro,piper]"           # add ,chatterbox if you have an NVIDIA GPU
+pip install -e ".[kokoro,piper]"
+./install_chatterbox.sh                    # optional: voice cloning (NVIDIA GPU recommended)
 voxdesk
 ```
 
@@ -45,7 +48,9 @@ CPU-only PyTorch (smaller download): `pip install torch --index-url https://down
 | Generate | type/paste text or drop `.txt`/`.md` files on the chat, then `Ctrl+Enter` |
 | Per-section tone | **Sections & tone…** (`Ctrl+Shift+Enter`) |
 | Quick listen | **Preview** (`Ctrl+P`) speaks the first sentences with current settings |
-| Play / pause | `Ctrl+Space`, `Ctrl+←/→` skip 5 s |
+| Play / pause | `Space` (when not typing) or `Ctrl+Space`, `Ctrl+←/→` skip 5 s |
+| Edit a text | **Edit** on the text card (or double-click it); `Ctrl+S` saves, `Ctrl+Enter` saves + generates |
+| Your own voice | **File ▸ Add my voice…** – upload or record 10–20 s of speech, used by Chatterbox |
 | Help | `F1` |
 
 The right panel holds the settings of the current project (engine, voice, tone, speed, pauses,

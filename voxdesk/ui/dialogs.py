@@ -5,8 +5,10 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QListWidget, QMessageBox, QPlainTextEdit, QPushButton,
+                               QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from ..engines import ENGINES
 from ..engines.piper_engine import SUGGESTED
@@ -14,25 +16,91 @@ from .theme import mono_font
 
 
 class TextViewer(QDialog):
-    def __init__(self, title: str, text: str, parent=None):
+    """View a chat text rendered as Markdown, and edit it (Edit tab).
+
+    After exec(): `saved` is True if the text was changed and saved, `generate` if the
+    user chose "Save && generate"; the new content is in `text` / `fmt`.
+    """
+
+    def __init__(self, title: str, text: str, parent=None, fmt: str = "markdown", edit: bool = False):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.resize(820, 720)
+        self.resize(860, 760)
+        self.original, self.text, self.fmt = text, text, fmt
+        self.saved = self.generate = False
         lay = QVBoxLayout(self)
-        ed = QPlainTextEdit()
-        ed.setReadOnly(True)
-        ed.setFont(mono_font(10))
-        ed.setPlainText(text)
-        ed.setLineWrapMode(QPlainTextEdit.WidgetWidth)
-        lay.addWidget(ed)
-        info = QLabel(f"{len(text):,} characters · {len(text.split()):,} words")
-        info.setProperty("role", "faint")
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.rejected.connect(self.reject)
+
+        self.tabs = QTabWidget()
+        self.view = QTextBrowser()
+        self.view.setOpenExternalLinks(True)
+        self.ed = QPlainTextEdit()
+        self.ed.setFont(mono_font(10))
+        self.ed.setPlainText(text)
+        self.ed.setLineWrapMode(QPlainTextEdit.WidgetWidth)
+        self.tabs.addTab(self.view, "Preview")
+        self.tabs.addTab(self.ed, "Edit")
+        lay.addWidget(self.tabs, 1)
+
         row = QHBoxLayout()
-        row.addWidget(info, 1)
-        row.addWidget(bb)
+        self.fmt_box = QComboBox()
+        self.fmt_box.addItem("Markdown", "markdown")
+        self.fmt_box.addItem("Plain text", "plain")
+        self.fmt_box.setCurrentIndex(max(0, self.fmt_box.findData(fmt)))
+        self.fmt_box.setToolTip("How the text is read: Markdown formatting is removed before speaking")
+        self.info = QLabel()
+        self.info.setProperty("role", "faint")
+        self.save_btn = QPushButton("Save")
+        self.gen_btn = QPushButton("Save && generate")
+        self.gen_btn.setProperty("role", "primary")
+        close = QPushButton("Close")
+        row.addWidget(self.fmt_box)
+        row.addWidget(self.info, 1)
+        for b in (self.save_btn, self.gen_btn, close):
+            row.addWidget(b)
         lay.addLayout(row)
+
+        self.ed.textChanged.connect(self._changed)
+        self.fmt_box.currentIndexChanged.connect(self._changed)
+        self.tabs.currentChanged.connect(lambda i: self._render() if i == 0 else None)
+        self.save_btn.clicked.connect(lambda: self._save(False))
+        self.gen_btn.clicked.connect(lambda: self._save(True))
+        close.clicked.connect(self.reject)
+        QShortcut(QKeySequence("Ctrl+S"), self, activated=lambda: self._save(False))
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=lambda: self._save(True))
+        self._changed()
+        self._render()
+        if edit:
+            self.tabs.setCurrentIndex(1)
+            self.ed.setFocus()
+
+    def _dirty(self) -> bool:
+        return self.ed.toPlainText() != self.original or self.fmt_box.currentData() != self.fmt
+
+    def _changed(self, *_):
+        t = self.ed.toPlainText()
+        self.info.setText(f"{len(t):,} characters · {len(t.split()):,} words"
+                          + ("  ·  edited" if self._dirty() else ""))
+        self.save_btn.setEnabled(self._dirty() and bool(t.strip()))
+        self.gen_btn.setEnabled(bool(t.strip()))
+
+    def _render(self):
+        from .markdown import to_html
+        self.view.setHtml(to_html(self.ed.toPlainText(), self.fmt_box.currentData()))
+
+    def _save(self, generate: bool):
+        t = self.ed.toPlainText()
+        if not t.strip():
+            return
+        self.saved = self._dirty()
+        self.generate = generate
+        self.text, self.fmt = t, self.fmt_box.currentData()
+        self.accept()
+
+    def reject(self):
+        if self._dirty() and QMessageBox.question(self, "Discard changes?",
+                                                  "You edited this text. Close without saving?") != QMessageBox.Yes:
+            return
+        super().reject()
 
 
 class SettingsDialog(QDialog):

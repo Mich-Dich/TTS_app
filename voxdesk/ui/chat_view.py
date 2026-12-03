@@ -14,6 +14,7 @@ from ..store.chatlog import ChatLog
 from ..store.project import Project
 from ..text.chunker import estimate_seconds
 from .icons import icon
+from .markdown import snippet, to_html
 from .sections_dialog import fmt_dur
 from .theme import T
 from .waveform import Waveform
@@ -63,6 +64,14 @@ def _gbtn(text: str, name: str | None = None, tip: str = "") -> QPushButton:
 
 # ============================================================================ cards
 
+class _DblClickLabel(QLabel):
+    double_clicked = Signal()
+
+    def mouseDoubleClickEvent(self, e):
+        super().mouseDoubleClickEvent(e)
+        self.double_clicked.emit()
+
+
 class TextCard(QFrame):
     def __init__(self, view: "ChatView", item: dict):
         super().__init__()
@@ -77,32 +86,41 @@ class TextCard(QFrame):
             bits.append(Path(item["source"]).name)
         bits.append(f"≈ {fmt_dur(estimate_seconds(item.get('words', 0)))}")
         lay.addWidget(_lbl("  ·  ".join(b for b in bits if b), "faint"))
-        preview = view.log.preview_text(item, 700)
-        long = item.get("chars", 0) > 700
-        body = QLabel(preview.strip() + ("  …" if long else ""))
+        if item.get("edited"):
+            bits.append("edited")
+        preview, cut = snippet(view.log.preview_text(item, 1400), 700)
+        cut = cut or item.get("chars", 0) > 1400
+        body = _DblClickLabel(to_html(preview.strip(), item.get("format", "plain"), compact=True)
+                      + ("<p style='color:%s'>…</p>" % T["faint"] if cut else ""))
         body.setWordWrap(True)
-        body.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        body.setTextFormat(Qt.PlainText)
+        body.setTextFormat(Qt.RichText)
+        body.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
+        body.setOpenExternalLinks(True)
         body.setStyleSheet(f"color:{T['text2']};")
+        body.setToolTip("Double-click to edit")
+        body.double_clicked.connect(lambda: view.controller.view_text(view.log, item, edit=True))
         lay.addWidget(body)
         row = QHBoxLayout()
         row.setSpacing(2)
         b_view = _gbtn("View full text", "eye")
+        b_edit = _gbtn("Edit", "edit", "Edit this text (Ctrl+S saves)")
         b_sec = _gbtn("Sections && tone…", "sliders", "Set voice/tone/speed per section, then generate")
         b_gen = _gbtn("Generate again", "regen", "New take with the current settings")
         b_more = _tbtn("dots", "More")
-        for b in (b_view, b_sec, b_gen):
+        for b in (b_view, b_edit, b_sec, b_gen):
             row.addWidget(b)
         row.addStretch()
         row.addWidget(b_more)
         lay.addLayout(row)
         b_view.clicked.connect(lambda: view.controller.view_text(view.log, item))
+        b_edit.clicked.connect(lambda: view.controller.view_text(view.log, item, edit=True))
         b_sec.clicked.connect(lambda: view.controller.generate_text(item, ask_sections=True))
         b_gen.clicked.connect(lambda: view.controller.generate_text(item, ask_sections=False))
         b_more.clicked.connect(lambda: self._more(b_more))
 
     def _more(self, btn):
         m = QMenu(self)
+        m.addAction(icon("edit"), "Edit text…", lambda: self.view.controller.view_text(self.view.log, self.item, edit=True))
         if "text" in self.item:
             m.addAction(icon("copy"), "Copy into composer", lambda: self.view.set_composer(self.item["text"]))
         else:
@@ -261,6 +279,7 @@ class AudioCard(QFrame):
         b.setStyleSheet(f"QToolButton{{background:{T['accent']};border-radius:14px;}}"
                         f"QToolButton:hover{{background:#f0b563;}}")
         b.setCursor(Qt.PointingHandCursor)
+        b.setFocusPolicy(Qt.NoFocus)      # Space is the global play/pause key, not "click this button"
         b.setToolTip("Play all" if all_files else "Play")
         path = self.paths[idx]
 
